@@ -130,8 +130,8 @@ func _initialize() -> void:
 		_assert(sk_ok, "Body_Head đủ toàn bộ Shape Keys yêu cầu (blink, happy, sad, surprised, think, mouth_aa, mouth_oh)")
 		_assert(l3d.get_spring_chain_count() >= 15, "SpringBoneSimulator3D kích hoạt đủ %d chuỗi vật lý (tóc + ahoge + váy xếp ly + khăn đông)" % l3d.get_spring_chain_count())
 		_assert(l3d.look_modifiers.size() == 4, "LookAtModifier3D gắn đủ 4 xương (Neck, Head, LeftEye, RightEye)")
-		_assert(l3d.arm_ik != null and l3d.anim_tree != null and l3d.anim_player.get_animation_list().size() >= 23, "TwoBoneIK3D & AnimationTree (%d hoạt động pha trộn mượt, gồm climb/ledge_sit/hug_cursor) sẵn sàng" % l3d.anim_player.get_animation_list().size())
-		_assert(l3d.anim_player.has_animation("climb") and l3d.anim_player.has_animation("ledge_sit") and l3d.anim_player.has_animation("hug_cursor"), "lumia_3d.glb có đủ 3 hoạt ảnh tương tác desktop mới: climb, ledge_sit, hug_cursor")
+		_assert(l3d.arm_ik != null and l3d.anim_tree != null and l3d.anim_player.get_animation_list().size() >= 25, "TwoBoneIK3D & AnimationTree (%d hoạt động pha trộn mượt, gồm climb/ledge_sit/hug_cursor/fly/jump) sẵn sàng" % l3d.anim_player.get_animation_list().size())
+		_assert(l3d.anim_player.has_animation("climb") and l3d.anim_player.has_animation("ledge_sit") and l3d.anim_player.has_animation("hug_cursor") and l3d.anim_player.has_animation("fly") and l3d.anim_player.has_animation("jump"), "lumia_3d.glb có đủ 5 hoạt ảnh tương tác desktop: climb, ledge_sit, hug_cursor, fly, jump")
 
 	# 3. Kiểm tra MemoryManager (config + memory + giới hạn 12 cặp thoại)
 	var mem := main_node.memory_manager
@@ -532,8 +532,33 @@ func _initialize() -> void:
 	pet.set_state(PetBehavior.State.IDLE, 0.0)
 	_assert(pet.start_inspect_icon() and pet.current_state == PetBehavior.State.INSPECT_ICON, "start_inspect_icon() kích hoạt đúng trạng thái INSPECT_ICON với icon lộ thiên")
 
-	# Chạy tới ôm chuột -> lắc mạnh qua lại -> tự nhả chuột an toàn!
-	pet.position = Vector2(740.0, 705.0)
+	# Kiểm tra 3 chiến thuật đuổi chuột thông minh theo CHIỀU CAO HIỆN TẠI của Lumia:
+	var pet_h := pet.get_current_pet_height()
+	# 1) Chuột rất cao (> 2.15x chiều cao hiện tại của Lumia) -> Lumia BAY lên (ChaseMode.FLYING)!
+	pet.position = Vector2(960.0, pet.ground_y)
+	pet.set_state(PetBehavior.State.IDLE, 0.0)
+	dw.cursor_pos = Vector2(520.0, maxf(80.0, pet.ground_y - pet_h * 2.5))
+	_assert(pet.start_hug_cursor() and pet._chase_mode == PetBehavior.ChaseMode.FLYING, "Khi chuột cao quá (>2.15x chiều cao %.0fpx), Lumia cất cánh BAY đến chỗ chuột (FLYING)" % pet_h)
+	# 2) Chuột cao vừa (~1.45x chiều cao hiện tại của Lumia) -> Lumia CHẠY đà tới gần rồi BẬT NHẢY vòng cung!
+	pet.position = Vector2(1280.0, pet.ground_y)
+	pet.set_state(PetBehavior.State.IDLE, 0.0)
+	dw.cursor_pos = Vector2(720.0, pet.ground_y - pet_h * 1.45)
+	_assert(pet.start_hug_cursor() and pet._chase_mode == PetBehavior.ChaseMode.RUN_THEN_JUMP, "Khi chuột ở cao vừa (~1.45x chiều cao Lumia), bé chạy đà tới gần trước (RUN_THEN_JUMP)")
+	var entered_jump := false
+	for _step in range(85):
+		pet._process(0.03)
+		if pet._chase_mode == PetBehavior.ChaseMode.JUMPING:
+			entered_jump = true
+			break
+	_assert(entered_jump, "Khi chạy tới đúng tầm lấy đà, Lumia bật nhảy vòng cung lên chộp chuột (JUMPING)")
+	# 3) Chuột trong tầm với (<= 0.95x chiều cao Lumia) -> CHẠY bộ mượt tới ôm chuột (RUN_GROUND)!
+	pet.position = Vector2(1060.0, pet.ground_y)
+	pet.set_state(PetBehavior.State.IDLE, 0.0)
+	dw.cursor_pos = Vector2(700.0, pet.ground_y - pet_h * 0.55)
+	_assert(pet.start_hug_cursor() and pet._chase_mode == PetBehavior.ChaseMode.RUN_GROUND, "Khi chuột ở thấp trong tầm với (<=0.95x chiều cao Lumia), bé chạy bộ thẳng tới ôm (RUN_GROUND)")
+	# 4) Chạy tới ôm chuột ở gần -> lắc mạnh qua lại -> tự nhả chuột an toàn!
+	dw.cursor_pos = Vector2(700.0, 600.0)
+	pet.position = Vector2(740.0, 725.0)
 	pet.set_state(PetBehavior.State.IDLE, 0.0)
 	_assert(pet.start_hug_cursor() and pet.current_state == PetBehavior.State.CHASE_CURSOR, "start_hug_cursor() đuổi theo con trỏ chuột (CHASE_CURSOR)")
 	for _step in range(15):

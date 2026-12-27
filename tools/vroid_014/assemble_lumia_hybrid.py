@@ -1274,6 +1274,35 @@ def build_20_calibrated_animations(arm_obj: bpy.types.Object) -> None:
         leg_R(-10.0 - k * 10.0, 56.0 - k * 20.0)
         soft_fingers(38.0)
 
+    # 24. FLY — Bay lượn nhẹ nhàng trên không trung hướng về phía con trỏ chuột trên cao!
+    def anim_fly(t: float) -> None:
+        sw = math.sin(t)
+        cw = math.cos(t)
+        set_loc("Hips", 0.0, 0.0, 0.04 + sw * 0.024)
+        spine_pose(26.0 + sw * 3.0, cw * 3.5)
+        head_pose(-22.0, 0.0, sw * 4.5)
+        # Hai tay vươn về phía trước bay tới ôm chuột đầy hào hứng
+        arm_L(68.0 + sw * 5.0, 10.0 + cw * 5.0); fore_L(32.0, 16.0)
+        arm_R(62.0 - sw * 5.0, 14.0 - cw * 5.0); fore_R(32.0, 16.0)
+        # Hai chân duỗi nhẹ & co so le về phía sau chuẩn dáng bay anime
+        leg_L(-18.0 + sw * 6.0, 44.0 + sw * 14.0)
+        leg_R(-26.0 - sw * 6.0, 62.0 - sw * 14.0)
+        soft_fingers(22.0)
+
+    # 25. JUMP — Bật nhảy năng động giữa không trung vươn tay chộp lấy con trỏ chuột!
+    def anim_jump(t: float) -> None:
+        sw = math.sin(t)
+        set_loc("Hips", 0.0, 0.0, 0.05 + sw * 0.018)
+        spine_pose(12.0, sw * 3.0)
+        head_pose(-16.0, 0.0, sw * 4.0)
+        # Hai tay vươn cao về phía trước chộp con trỏ
+        arm_L(64.0, -24.0 + sw * 6.0); fore_L(36.0, 18.0)
+        arm_R(64.0, -24.0 - sw * 6.0); fore_R(36.0, 18.0)
+        # Một đầu gối co cao, chân kia duỗi nhẹ phía sau chuẩn dáng bật nhảy anime
+        leg_L(28.0 + sw * 5.0, 68.0)
+        leg_R(-14.0 - sw * 5.0, 38.0)
+        soft_fingers(26.0)
+
     specs = [
         ("idle", 48, anim_idle), ("walk", 24, anim_walk), ("run", 18, anim_run),
         ("sit", 48, anim_sit), ("sleep", 60, anim_sleep), ("stretch", 48, anim_stretch),
@@ -1283,6 +1312,7 @@ def build_20_calibrated_animations(arm_obj: bpy.types.Object) -> None:
         ("fall", 24, anim_fall), ("dizzy", 36, anim_dizzy), ("shy", 44, anim_shy),
         ("pout", 40, anim_pout), ("talk", 32, anim_talk),
         ("climb", 28, anim_climb), ("ledge_sit", 48, anim_ledge_sit), ("hug_cursor", 32, anim_hug_cursor),
+        ("fly", 32, anim_fly), ("jump", 24, anim_jump),
     ]
     for name, nf, fn in specs:
         record_action(name, nf, fn)
@@ -1701,11 +1731,6 @@ def main() -> None:
         print(f"  [MESH] {obj.name:16s} verts={len(obj.data.vertices):5d} tris={tris:6d} mats={len(obj.data.materials)}")
     print(f"  [TOTAL] {total_tris} tris across all 3 outfits | Bones={len(master_arm.data.bones)} | ShapeKeys={len(face_obj.data.shape_keys.key_blocks)} | Springs={len(spring_chains)}")
 
-    # 7. Backup previous Blender v5.2 `.glb` cleanly before writing new Hybrid `.glb`!
-    if OUT_GLB.exists() and not BACKUP_V5_GLB.exists():
-        shutil.copy2(OUT_GLB, BACKUP_V5_GLB)
-        print(f"  [BACKUP] Saved previous v5.2 model -> {BACKUP_V5_GLB}")
-
     # Export unified `lumia_3d.glb`!
     for o in outfit_objs.values():
         o.hide_viewport = False
@@ -1730,7 +1755,7 @@ def main() -> None:
     if "--skip-qa" not in sys.argv:
         convert_to_eevee_anime_cel_for_preview()
         render_hybrid_qa_sheets(master_arm, face_obj, outfit_objs)
-    print("=== HYBRID ASSEMBLY COMPLETE (23 ANIMATIONS) ===")
+    print("=== HYBRID ASSEMBLY COMPLETE (25 ANIMATIONS) ===")
 
 
 if __name__ == "__main__":

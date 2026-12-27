@@ -40,6 +40,8 @@ const POSE_FALLBACKS: Dictionary = {
 	"stretch": ["happy", "idle"],
 	"wave": ["happy", "idle"],
 	"sleep": ["sit", "idle"],
+	"fly": ["happy", "surprised", "idle"],
+	"jump": ["happy", "surprised", "idle"],
 }
 
 # Tên tiếng Việt thân thiện cho các bộ đồ mặc định (bộ đồ mới tự sinh tên theo thư mục)

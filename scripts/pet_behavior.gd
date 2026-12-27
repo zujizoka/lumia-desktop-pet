@@ -38,11 +38,26 @@ enum State {
 const WALK_SPEED := 92.0
 const RUN_SPEED := 195.0
 const CLIMB_SPEED := 170.0
+const FLY_SPEED := 385.0
 const WALK_ACCEL := 380.0
 const RUN_ACCEL := 680.0
 const GRAVITY := 1750.0
+const JUMP_GRAVITY := 1550.0
+# Ngưỡng độ cao con trỏ chuột so với CHIỀU CAO HIỆN TẠI của Lumia:
+# - <= 0.95x chiều cao thân: trong tầm với -> chạy bộ tới ôm
+# - 0.95x .. 2.15x chiều cao thân: cao vừa -> chạy đà tới gần rồi bật nhảy vòng cung
+# - > 2.15x chiều cao thân: trên cao quá -> cất cánh bay tới chỗ chuột
+const CHASE_LOW_HEIGHT_MULT := 0.95
+const CHASE_JUMP_MAX_HEIGHT_MULT := 2.15
 const SCREEN_MARGIN_X := 96.0
 const EMOTION_HOLD_SEC := 4.8
+
+enum ChaseMode {
+	RUN_GROUND,
+	RUN_THEN_JUMP,
+	JUMPING,
+	FLYING,
+}
 
 var outfit_manager: OutfitManager
 var desktop_world: DesktopWorldMonitor
@@ -73,6 +88,10 @@ var _hug_timer: float = 0.0
 var _hug_shake_energy: float = 0.0
 var _hug_last_dir: float = 0.0
 var _chase_timer: float = 0.0
+var _chase_mode: ChaseMode = ChaseMode.RUN_GROUND
+var _chase_vel: Vector2 = Vector2.ZERO
+var _fly_time: float = 0.0
+var _fly_trail_timer: float = 0.0
 var _icon_target: Dictionary = {}
 var _icon_phase: int = 0  # 0 = đi/leo tới icon, 1 = ngồi/ngắm trên icon
 var _desktop_antics_timer: float = 34.0
@@ -386,6 +405,8 @@ func _process(delta: float) -> void:
 			v2 = Vector2((position.x - _last_drag_x) / maxf(dt, 0.001), 0.0)
 		elif current_state == State.HUG_CURSOR and desktop_world != null:
 			v2 = desktop_world.cursor_vel * 0.42
+		elif current_state == State.CHASE_CURSOR and (_chase_mode == ChaseMode.FLYING or _chase_mode == ChaseMode.JUMPING):
+			v2 = _chase_vel * 0.65
 		lumia_3d.set_velocity_2d(v2)
 		lumia_3d.set_talking_synth(_talk_timer > 0.0 or current_state == State.TALK)
 
@@ -681,6 +702,12 @@ func _process_climb_window(dt: float) -> void:
 			position.y += signf(dy) * CLIMB_SPEED * dt
 
 
+## Chiều cao hiển thị thực tế hiện tại của Lumia theo chế độ 3D/2D và mức thu phóng `pet_scale`
+func get_current_pet_height() -> float:
+	var is_3d := use_3d_mode and lumia_3d != null and lumia_3d.is_model_ready
+	return (214.0 if is_3d else 162.0) * pet_scale
+
+
 ## Chủ động chạy tới và ôm con trỏ chuột (an toàn 100%, không khóa click, lắc mạnh là tự thả!)
 func start_hug_cursor() -> bool:
 	if not allow_cursor_hug or do_not_disturb or desktop_world == null:
@@ -690,9 +717,35 @@ func start_hug_cursor() -> bool:
 	if current_state in [State.DRAG, State.FALL, State.THINK, State.DIZZY]:
 		return false
 	_clear_surface_anchor()
-	_chase_timer = 7.0
+	_chase_timer = 7.5
 	_hug_shake_energy = 0.0
 	_hug_last_dir = 0.0
+	_chase_vel = Vector2.ZERO
+	_fly_time = 0.0
+	_fly_trail_timer = 0.0
+	# Chọn chiến thuật đuổi chuột tự nhiên theo độ cao con trỏ SO VỚI CHIỀU CAO HIỆN TẠI của Lumia:
+	# - Trên cao quá (> 2.15x chiều cao Lumia): BAY thẳng tới chỗ chuột kèm vệt sao lấp lánh!
+	# - Cao vừa (0.95x .. 2.15x chiều cao Lumia): CHẠY đà tới gần rồi BẬT NHẢY vòng cung chộp chuột!
+	# - Trong tầm với (<= 0.95x chiều cao Lumia): CHẠY bộ mượt tới ôm chuột!
+	var cpos := desktop_world.get_cursor_pos_or_viewport(get_viewport().get_mouse_position())
+	var edge_guard := maxf(96.0, 96.0 * pet_scale)
+	if cpos.x > usable_size.x - edge_guard:
+		_hug_side = -1.0
+	elif cpos.x < edge_guard:
+		_hug_side = 1.0
+	else:
+		_hug_side = 1.0 if position.x >= cpos.x else -1.0
+	var pet_h := get_current_pet_height()
+	var cursor_h := maxf(0.0, position.y - cpos.y)
+	if cursor_h > pet_h * CHASE_JUMP_MAX_HEIGHT_MULT:
+		_chase_mode = ChaseMode.FLYING
+		_spawn_sparkle_burst(4)
+		if lumia_3d != null:
+			lumia_3d.impulse_squash(Vector2(0.88, 1.14))
+	elif cursor_h > pet_h * CHASE_LOW_HEIGHT_MULT:
+		_chase_mode = ChaseMode.RUN_THEN_JUMP
+	else:
+		_chase_mode = ChaseMode.RUN_GROUND
 	set_state(State.CHASE_CURSOR, 0.14)
 	return true
 
@@ -736,27 +789,167 @@ func _process_chase_cursor(dt: float) -> void:
 	else:
 		_hug_side = 1.0 if position.x >= cpos.x else -1.0
 	var target := _compute_hug_target(cpos)
-	var to_target := target - position
-	var dist := to_target.length()
-	if dist <= 28.0:
-		position = target
-		_hug_timer = randf_range(12.0, 18.0)
-		_hug_shake_energy = 0.0
-		_hug_last_dir = 0.0
-		current_emotion = "happy" if randf() < 0.65 else "shy"
-		_emotion_timer = _hug_timer
-		set_state(State.HUG_CURSOR, 0.12)
-		_spawn_heart_star_burst(4)
-		desktop_comment_requested.emit("Bắt được con trỏ chuột rồi nè~ Cho tớ ôm lâu xíu nha!", 4.5)
+	var catch_radius := 34.0 * pet_scale
+	if position.distance_to(target) <= catch_radius:
+		_enter_cursor_hug(target)
 		return
 
-	var speed := RUN_SPEED * 1.45
-	var step_v := to_target.normalized() * minf(dist, speed * dt)
-	_vel_x = step_v.x / maxf(dt, 0.001)
-	position += step_v
-	animator.set_facing_left(step_v.x < 0.0, true)
+	var pet_h := get_current_pet_height()
+	var low_h := pet_h * CHASE_LOW_HEIGHT_MULT
+	var max_jump_h := pet_h * CHASE_JUMP_MAX_HEIGHT_MULT
+	var cursor_h := maxf(0.0, position.y - cpos.y)
+
+	match _chase_mode:
+		ChaseMode.RUN_GROUND:
+			# Nếu chuột đột ngột kéo lên cao trong lúc đang chạy -> chuyển sang chạy-bật nhảy hoặc bay!
+			if cursor_h > max_jump_h:
+				_switch_to_fly_chase()
+				return
+			elif cursor_h > low_h:
+				_chase_mode = ChaseMode.RUN_THEN_JUMP
+				return
+			var dx := target.x - position.x
+			var dir := signf(dx)
+			var run_spd := RUN_SPEED * 1.35
+			_vel_x = move_toward(_vel_x, dir * run_spd, RUN_ACCEL * 1.4 * dt)
+			position.x += _vel_x * dt
+			position.y = move_toward(position.y, target.y, 240.0 * dt)
+			_chase_vel = Vector2(_vel_x, 0.0)
+			animator.set_facing_left(dir < 0.0, true)
+			if lumia_3d != null:
+				lumia_3d.set_facing_yaw_deg(-56.0 if dir < 0.0 else 56.0)
+				lumia_3d.set_body_roll_rad(0.0)
+				lumia_3d.play_action("run", false)
+
+		ChaseMode.RUN_THEN_JUMP:
+			# Nếu chuột bay lên cao quá tầm nhảy -> cất cánh bay thẳng tới luôn!
+			if cursor_h > max_jump_h * 1.12:
+				_switch_to_fly_chase()
+				return
+			elif cursor_h <= low_h * 0.80:
+				_chase_mode = ChaseMode.RUN_GROUND
+				return
+			var dx := target.x - position.x
+			var take_off_dist := pet_h * 0.68
+			if absf(dx) <= take_off_dist:
+				# Đã chạy tới đúng tầm lấy đà -> BẬT NHẢY hình vòng cung chộp lấy con trỏ!
+				_launch_cursor_jump(target)
+				return
+			var dir := signf(dx)
+			var run_spd := RUN_SPEED * 1.45
+			_vel_x = move_toward(_vel_x, dir * run_spd, RUN_ACCEL * 1.5 * dt)
+			position.x += _vel_x * dt
+			_chase_vel = Vector2(_vel_x, 0.0)
+			animator.set_facing_left(dir < 0.0, true)
+			if lumia_3d != null:
+				lumia_3d.set_facing_yaw_deg(-58.0 if dir < 0.0 else 58.0)
+				lumia_3d.set_body_roll_rad(0.0)
+				lumia_3d.play_action("run", false)
+
+		ChaseMode.JUMPING:
+			# Quỹ đạo bật nhảy parabol có trọng lực thật + chỉnh nhẹ hướng ngang bám theo chuột đang di chuyển
+			_chase_vel.y += JUMP_GRAVITY * dt
+			var desired_vx := clampf((target.x - position.x) * 3.2, -460.0, 460.0)
+			_chase_vel.x = lerpf(_chase_vel.x, desired_vx, minf(1.0, dt * 4.2))
+			position += _chase_vel * dt
+			_vel_x = _chase_vel.x
+			animator.set_facing_left(_chase_vel.x < 0.0, true)
+			if lumia_3d != null:
+				lumia_3d.set_facing_yaw_deg(-46.0 if _chase_vel.x < 0.0 else 46.0)
+				lumia_3d.set_body_roll_rad(clampf(_chase_vel.x * 0.00032, -0.14, 0.14))
+				lumia_3d.play_action("jump", false)
+
+			if position.distance_to(target) <= catch_radius * 1.15:
+				_enter_cursor_hug(target)
+				return
+			# Nếu giữa lúc đang nhảy mà bạn kéo chuột vọt lên cao -> tự bung bay đuổi theo mượt mà!
+			if _chase_vel.y > 0.0 and (position.y - cpos.y) > max_jump_h * 0.82:
+				_switch_to_fly_chase()
+				return
+			# Nếu lỡ trớn rơi chạm đất (do bạn né chuột) -> tiếp đất êm rồi chọn lại chạy-nhảy / bay
+			if position.y >= ground_y:
+				position.y = ground_y
+				_chase_vel = Vector2.ZERO
+				if lumia_3d != null:
+					lumia_3d.impulse_squash(Vector2(1.14, 0.86))
+					lumia_3d.set_body_roll_rad(0.0)
+				var h_now := maxf(0.0, position.y - cpos.y)
+				if h_now > max_jump_h:
+					_switch_to_fly_chase()
+				elif h_now > low_h:
+					_chase_mode = ChaseMode.RUN_THEN_JUMP
+				else:
+					_chase_mode = ChaseMode.RUN_GROUND
+
+		ChaseMode.FLYING:
+			# Bay lượn nhẹ nhàng trên không trung kèm vệt sao lấp lánh hướng thẳng tới con trỏ trên cao!
+			_fly_time += dt
+			var to_t := target - position
+			var dist := to_t.length()
+			var fly_spd := clampf(FLY_SPEED + dist * 0.25, FLY_SPEED, 480.0)
+			var dir_v := to_t.normalized()
+			var desired_v := dir_v * minf(fly_spd, dist / maxf(dt, 0.016))
+			# Gợn sóng nhẹ mềm mại khi còn ở xa, gom êm lại khi sắp chạm chuột
+			var hover_amp := clampf(dist / 160.0, 0.0, 1.0) * 26.0
+			desired_v.y += cos(_fly_time * 7.2) * hover_amp
+			_chase_vel = _chase_vel.lerp(desired_v, minf(1.0, dt * 8.5))
+			position += _chase_vel * dt
+			_vel_x = _chase_vel.x
+			animator.set_facing_left(to_t.x < 0.0, true)
+			if lumia_3d != null:
+				lumia_3d.set_facing_yaw_deg(-52.0 if to_t.x < 0.0 else 52.0)
+				lumia_3d.set_body_roll_rad(clampf(_chase_vel.x * 0.00048, -0.22, 0.22))
+				lumia_3d.play_action("fly", false)
+			_fly_trail_timer -= dt
+			if _fly_trail_timer <= 0.0:
+				_fly_trail_timer = 0.14
+				var glyph := "✦" if randf() < 0.6 else "✧"
+				var col := Color(0.66, 0.92, 1.0, 0.92) if glyph == "✦" else Color(1.0, 0.90, 0.56, 0.92)
+				_spawn_floating_symbol(glyph, Vector2(randf_range(-18.0, 18.0) * pet_scale, randf_range(-42.0, -14.0) * pet_scale), col, randi_range(12, 16), 24.0, 0.55)
+
+
+func _switch_to_fly_chase() -> void:
+	_chase_mode = ChaseMode.FLYING
+	_fly_time = 0.0
+	_fly_trail_timer = 0.0
+	_chase_vel = Vector2(_vel_x * 0.5, -180.0)
+	_spawn_sparkle_burst(4)
 	if lumia_3d != null:
-		lumia_3d.set_facing_yaw_deg(-52.0 if step_v.x < 0.0 else 52.0)
+		lumia_3d.impulse_squash(Vector2(0.88, 1.14))
+		lumia_3d.play_action("fly", true)
+
+
+func _launch_cursor_jump(target: Vector2) -> void:
+	_chase_mode = ChaseMode.JUMPING
+	var dist := position.distance_to(target)
+	var t_flight := clampf(dist / 360.0, 0.34, 0.62)
+	var vx := (target.x - position.x) / t_flight
+	var vy := (target.y - position.y - 0.5 * JUMP_GRAVITY * t_flight * t_flight) / t_flight - 42.0
+	_chase_vel = Vector2(clampf(vx, -460.0, 460.0), clampf(vy, -1080.0, -240.0))
+	_vel_x = _chase_vel.x
+	animator.impulse_squash(Vector2(0.86, 1.18))
+	if lumia_3d != null:
+		lumia_3d.impulse_squash(Vector2(0.86, 1.18))
+		lumia_3d.play_action("jump", true)
+	# Hạt sao bật lên dưới chân lúc lấy đà nhảy!
+	for i in range(3):
+		_spawn_floating_symbol("✦", Vector2(randf_range(-20.0, 20.0) * pet_scale, -8.0), Color(1.0, 0.90, 0.52, 0.95), 14, -22.0, 0.45)
+
+
+func _enter_cursor_hug(target: Vector2) -> void:
+	position = target
+	_vel_x = 0.0
+	_chase_vel = Vector2.ZERO
+	_hug_timer = randf_range(12.0, 18.0)
+	_hug_shake_energy = 0.0
+	_hug_last_dir = 0.0
+	current_emotion = "happy" if randf() < 0.65 else "shy"
+	_emotion_timer = _hug_timer
+	if lumia_3d != null:
+		lumia_3d.set_body_roll_rad(0.0)
+	set_state(State.HUG_CURSOR, 0.12)
+	_spawn_heart_star_burst(4)
+	desktop_comment_requested.emit("Bắt được con trỏ chuột rồi nè~ Cho tớ ôm lâu xíu nha!", 4.5)
 
 
 func _process_hug_cursor(dt: float) -> void:
@@ -1228,6 +1421,10 @@ func _resolve_anim_name() -> String:
 		State.LEDGE_SIT:
 			return "ledge_sit"
 		State.CHASE_CURSOR:
+			if _chase_mode == ChaseMode.FLYING:
+				return "fly"
+			elif _chase_mode == ChaseMode.JUMPING:
+				return "jump"
 			return "run"
 		State.HUG_CURSOR:
 			return "hug_cursor"
