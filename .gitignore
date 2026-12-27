@@ -1,0 +1,28 @@
+# Godot 4 local import cache & build artifacts
+.godot/
+*.translation
+export_presets.cfg
+
+# Auto-extracted textures duplicated from assets/models/lumia_3d.glb
+# (Godot re-extracts these automatically from lumia_3d.glb on first import)
+assets/models/lumia_3d_*.png
+assets/models/lumia_3d_*.png.import
+
+# Large local third-party offline STT/TTS binaries & models (>100 MB GitHub limit)
+tools/whisper/
+tools/piper/
+
+# Heavy intermediate VRoid source packages (final unified model is in assets/models/lumia_3d.glb)
+tools/vroid_014/avatars/
+tools/vroid_014/vrm_exports/
+tools/vroid_014/generated_uvs/
+
+# Python / OS / Editor scratch
+__pycache__/
+*.pyc
+*.pyo
+*.blend1
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
