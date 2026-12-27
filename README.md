@@ -3,7 +3,10 @@
 # ✨ Lumia Desktop Pet
 
 **Trợ lý thú cưng Anime 3D/2D chạy nổi trên Windows 11, điều khiển bằng AI cục bộ (LM Studio · Qwen3.5-9B)**
-*A native Windows 11 3D/2D Anime Desktop Companion powered by Godot 4.7.2 & Local LLMs*
+
+🇻🇳 **Tiếng Việt** &nbsp;|&nbsp; [🇬🇧 English](README.en.md) &nbsp;|&nbsp; [🇯🇵 日本語](README.ja.md)
+
+<br/>
 
 [![Godot Engine](https://img.shields.io/badge/Godot-4.7.2-478CBF?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=for-the-badge&logo=windows11&logoColor=white)](#)
