@@ -328,7 +328,7 @@ func _process(delta: float) -> void:
 			_ambient_fx_timer -= dt
 			if _ambient_fx_timer <= 0.0:
 				_ambient_fx_timer = 2.1
-				_spawn_floating_symbol("Zzz", Vector2(26, -110), Color(0.76, 0.86, 1.0, 0.95), 18, -38.0, 1.9)
+				_spawn_floating_symbol("Zzz", Vector2(22.0 * pet_scale, -86.0 * pet_scale), Color(0.76, 0.86, 1.0, 0.95), 18, -38.0, 1.9)
 		State.VIBE:
 			_vel_x = 0.0
 			animator.set_speed_scale(1.0)
@@ -1133,7 +1133,11 @@ func apply_ai_decision(action: String, emotion: String, outfit: String) -> void:
 		"run":
 			_start_random_move(true)
 		"sit":
-			set_state(State.SIT, 0.22)
+			if anchored_kind == "window":
+				_action_timer = randf_range(12.0, 22.0)
+				set_state(State.LEDGE_SIT, 0.22)
+			else:
+				set_state(State.SIT, 0.22)
 		"sleep":
 			set_state(State.SLEEP, 0.28)
 		"stretch":
@@ -1515,10 +1519,14 @@ func get_hit_rect() -> Rect2:
 				return Rect2(position.x - 48.0 * s, position.y - hh, 82.0 * s, hh)
 		var h3d := 228.0 * s
 		var w3d := 196.0 * s
-		if current_state == State.SIT or current_state == State.LEDGE_SIT:
+		if current_state == State.SIT:
+			h3d = 148.0 * s
+			w3d = 186.0 * s
+		elif current_state == State.LEDGE_SIT:
 			h3d = 205.0 * s
 		elif current_state == State.SLEEP:
-			h3d = 195.0 * s
+			h3d = 138.0 * s
+			w3d = 176.0 * s
 		return Rect2(position.x - w3d * 0.5, position.y + seat_px - h3d, w3d, h3d)
 
 	if current_state == State.HUG_CURSOR:
@@ -1540,10 +1548,12 @@ func get_head_anchor() -> Vector2:
 	var seat_px := _ledge_seat_offset_y * s
 	if use_3d_mode and lumia_3d != null and lumia_3d.is_model_ready:
 		var h3d := 214.0 * s
-		if current_state == State.SIT or current_state == State.LEDGE_SIT:
+		if current_state == State.SIT:
+			h3d = 128.0 * s
+		elif current_state == State.LEDGE_SIT:
 			h3d = 186.0 * s
 		elif current_state == State.SLEEP:
-			h3d = 172.0 * s
+			h3d = 120.0 * s
 		return Vector2(position.x, position.y + seat_px - h3d)
 
 	var h := 168.0 * s

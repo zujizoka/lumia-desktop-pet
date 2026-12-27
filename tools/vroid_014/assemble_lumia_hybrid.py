@@ -924,6 +924,11 @@ def build_20_calibrated_animations(arm_obj: bpy.types.Object) -> None:
         if bn in pb:
             pb[bn].location = Vector((x, y, z))
 
+    def set_hips_world(wx: float, wy: float, wz: float) -> None:
+        if "Hips" in pb:
+            inv_rot = (arm_obj.matrix_world.to_3x3() @ pb["Hips"].bone.matrix_local.to_3x3()).inverted()
+            pb["Hips"].location = inv_rot @ Vector((wx, wy, wz))
+
     # --- AUTO-CALIBRATE EVERY JOINT ROTATION AXIS ON THIS EXACT VROID ARMATURE! ---
     # Remember: in native VRM space, character faces +Y, head is +Z, character's Left hand is -X!
     def find_axis_for_delta(bn: str, probe_bn: str, target_axis_idx: int, want_positive: bool) -> tuple[int, float]:
@@ -956,15 +961,43 @@ def build_20_calibrated_animations(arm_obj: bpy.types.Object) -> None:
     LF_UP_AX,  LF_UP_S  = find_axis_for_delta("LeftLowerArm", "LeftHand", 2, True)
     RF_UP_AX,  RF_UP_S  = find_axis_for_delta("RightLowerArm", "RightHand", 2, True)
 
-    # Legs: UpperLeg FWD (+Y), Knee bend BACK (-Y)
+    # Legs: UpperLeg FWD (+Y), OUTWARD spread (L -> -X, R -> +X), AXIAL TWIST, Knee bend BACK (-Y), Foot point (-Z)
     LL_FWD_AX, LL_FWD_S = find_axis_for_delta("LeftUpperLeg", "LeftFoot", 1, True)
     RL_FWD_AX, RL_FWD_S = find_axis_for_delta("RightUpperLeg", "RightFoot", 1, True)
+    LL_OUT_AX, LL_OUT_S = find_axis_for_delta("LeftUpperLeg", "LeftFoot", 0, False)
+    RL_OUT_AX, RL_OUT_S = find_axis_for_delta("RightUpperLeg", "RightFoot", 0, True)
     LK_BCK_AX, LK_BCK_S = find_axis_for_delta("LeftLowerLeg", "LeftFoot", 1, False)
     RK_BCK_AX, RK_BCK_S = find_axis_for_delta("RightLowerLeg", "RightFoot", 1, False)
+    LF_PT_AX,  LF_PT_S  = find_axis_for_delta("LeftFoot", "LeftToes", 2, False)
+    RF_PT_AX,  RF_PT_S  = find_axis_for_delta("RightFoot", "RightToes", 2, False)
 
-    # Spine / Head: bow forward (+Y), tilt right (+X)
+    # Probe UpperLeg axial twist (twist outward = toes/shin swing toward character's left/right when knee is bent 90 deg!)
+    def find_leg_twist_axis(upper_bn: str, lower_bn: str, foot_bn: str, k_ax: int, k_s: float, want_x_pos: bool) -> tuple[int, float]:
+        used = {LL_FWD_AX, LL_OUT_AX} if upper_bn.startswith("Left") else {RL_FWD_AX, RL_OUT_AX}
+        twist_ax = next((a for a in (0, 1, 2) if a not in used), 1)
+        reset_pose()
+        e_k = [0.0, 0.0, 0.0]; e_k[k_ax] = math.radians(k_s * 75.0)
+        pb[lower_bn].rotation_euler = Euler(tuple(e_k), "XYZ")
+        bpy.context.view_layer.update()
+        p0 = pb[foot_bn].head.copy()
+        e_u = [0.0, 0.0, 0.0]; e_u[twist_ax] = math.radians(25.0)
+        pb[upper_bn].rotation_euler = Euler(tuple(e_u), "XYZ")
+        bpy.context.view_layer.update()
+        dx = pb[foot_bn].head[0] - p0[0]
+        reset_pose(); bpy.context.view_layer.update()
+        return twist_ax, (1.0 if ((dx > 0) == want_x_pos) else -1.0)
+
+    # Twist so shin swings toward character's Right (+X = viewer's left) when knee is bent back!
+    LL_SWING_R_AX, LL_SWING_R_S = find_leg_twist_axis("LeftUpperLeg", "LeftLowerLeg", "LeftFoot", LK_BCK_AX, LK_BCK_S, True)
+    RL_SWING_R_AX, RL_SWING_R_S = find_leg_twist_axis("RightUpperLeg", "RightLowerLeg", "RightFoot", RK_BCK_AX, RK_BCK_S, True)
+
+    # Hips / Spine / Head: bow forward (+Y), tilt right (+X), yaw right (LeftUpperArm moves +Y)
+    HP_YAW_AX, HP_YAW_S = find_axis_for_delta("Hips", "LeftUpperArm", 1, True)
+    HP_TILT_AX, HP_TILT_S = find_axis_for_delta("Hips", "Head", 0, True)
+    HP_FWD_AX, HP_FWD_S = find_axis_for_delta("Hips", "Head", 1, True)
     SP_FWD_AX, SP_FWD_S = find_axis_for_delta("Spine", "Head", 1, True)
     SP_TILT_AX, SP_TILT_S = find_axis_for_delta("Spine", "Head", 0, True)
+    SP_YAW_AX, SP_YAW_S = find_axis_for_delta("Spine", "LeftUpperArm", 1, True)
     HD_FWD_AX, HD_FWD_S = find_axis_for_delta("Head", "LeftEye", 2, False)  # nod down -> eye drops -Z
     HD_YAW_AX, HD_YAW_S = find_axis_for_delta("Head", "LeftEye", 1, True)   # turn right -> left eye moves +Y
     HD_TILT_AX, HD_TILT_S = find_axis_for_delta("Head", "LeftEye", 2, True) # tilt right -> left eye rises +Z!
@@ -1005,6 +1038,8 @@ def build_20_calibrated_animations(arm_obj: bpy.types.Object) -> None:
         if abs(up) > 0.01:
             _add_ax("RightLowerArm", RF_UP_AX, RF_UP_S * up)
 
+    _AX_CHARS = ("X", "Y", "Z")
+
     def leg_L(fwd: float, knee_bend: float = 0.0) -> None:
         _add_ax("LeftUpperLeg", LL_FWD_AX, LL_FWD_S * fwd)
         _add_ax("LeftLowerLeg", LK_BCK_AX, LK_BCK_S * knee_bend)
@@ -1012,6 +1047,30 @@ def build_20_calibrated_animations(arm_obj: bpy.types.Object) -> None:
     def leg_R(fwd: float, knee_bend: float = 0.0) -> None:
         _add_ax("RightUpperLeg", RL_FWD_AX, RL_FWD_S * fwd)
         _add_ax("RightLowerLeg", RK_BCK_AX, RK_BCK_S * knee_bend)
+
+    def leg_floor_L(fwd: float, spread_out: float, swing_out: float, knee_bend: float, foot_point: float = 36.0) -> None:
+        if "LeftUpperLeg" in pb:
+            m = (
+                Matrix.Rotation(math.radians(LL_OUT_S * spread_out), 3, _AX_CHARS[LL_OUT_AX])
+                @ Matrix.Rotation(math.radians(LL_FWD_S * fwd), 3, _AX_CHARS[LL_FWD_AX])
+                @ Matrix.Rotation(math.radians(-LL_SWING_R_S * swing_out), 3, _AX_CHARS[LL_SWING_R_AX])
+            )
+            pb["LeftUpperLeg"].rotation_euler = m.to_euler("XYZ")
+        _add_ax("LeftLowerLeg", LK_BCK_AX, LK_BCK_S * knee_bend)
+        if abs(foot_point) > 0.01:
+            _add_ax("LeftFoot", LF_PT_AX, LF_PT_S * foot_point)
+
+    def leg_floor_R(fwd: float, spread_out: float, swing_out: float, knee_bend: float, foot_point: float = 36.0) -> None:
+        if "RightUpperLeg" in pb:
+            m = (
+                Matrix.Rotation(math.radians(RL_OUT_S * spread_out), 3, _AX_CHARS[RL_OUT_AX])
+                @ Matrix.Rotation(math.radians(RL_FWD_S * fwd), 3, _AX_CHARS[RL_FWD_AX])
+                @ Matrix.Rotation(math.radians(RL_SWING_R_S * swing_out), 3, _AX_CHARS[RL_SWING_R_AX])
+            )
+            pb["RightUpperLeg"].rotation_euler = m.to_euler("XYZ")
+        _add_ax("RightLowerLeg", RK_BCK_AX, RK_BCK_S * knee_bend)
+        if abs(foot_point) > 0.01:
+            _add_ax("RightFoot", RF_PT_AX, RF_PT_S * foot_point)
 
     def spine_pose(fwd: float, tilt: float = 0.0) -> None:
         _add_ax("Spine", SP_FWD_AX, SP_FWD_S * fwd * 0.5)
@@ -1094,25 +1153,27 @@ def build_20_calibrated_animations(arm_obj: bpy.types.Object) -> None:
         fore_R(46.0)
 
     def anim_sit(t: float) -> None:
+        # Ngồi bệt dễ thương (anime W-sit / wariza) đặt mông, váy, đùi & giày CHẠM SÁT mặt thanh Taskbar (row 402, diff=0px)!
         sw = math.sin(t)
-        set_loc("Hips", 0.0, -0.04, -0.34)
-        spine_pose(5.0 + sw * 1.5, sw * 2.0)
-        head_pose(-2.0, sw * 5.0, sw * 4.0)
-        leg_L(80.0, 66.0 - sw * 14.0)
-        leg_R(80.0, 66.0 + sw * 14.0)
-        arm_L(14.0, 60.0)
-        arm_R(14.0, 60.0)
-        fore_L(18.0); fore_R(18.0)
+        b = math.sin(2.0 * t)
+        set_hips_world(sw * 0.004, 0.0, -0.675)
+        spine_pose(4.0 + b * 2.0, sw * 2.5)
+        head_pose(-2.0 - b * 1.5, sw * 5.5, sw * 4.5)
+        leg_floor_L(84.0, 6.0, 86.0, 136.0, 36.0)
+        leg_floor_R(84.0, 6.0, 86.0, 136.0, 36.0)
+        arm_L(30.0 + b * 2.0, 62.0); fore_L(46.0, 0.0)
+        arm_R(30.0 - b * 2.0, 62.0); fore_R(46.0, 0.0)
 
     def anim_sleep(t: float) -> None:
+        # Ngồi bệt cuộn người gật gù ngủ say đặt CHẠM SÁT mặt thanh Taskbar (row 402, diff=0px) với nhịp thở đều nhẹ nhàng!
         br = math.sin(t)
-        set_loc("Hips", 0.0, -0.04, -0.36)
-        spine_pose(16.0 + br * 3.5, 0.0)
-        head_pose(18.0 + br * 5.0, 5.0, 9.0 + br * 3.0)
-        leg_L(84.0, 82.0)
-        leg_R(84.0, 82.0)
-        arm_L(30.0, 62.0); fore_L(34.0)
-        arm_R(30.0, 62.0); fore_R(34.0)
+        set_hips_world(0.0, 0.0, -0.68)
+        spine_pose(20.0 + br * 3.8, 3.0)
+        head_pose(22.0 + br * 5.0, 5.0, 12.0 + br * 3.0)
+        leg_floor_L(84.0, 6.0, 86.0, 138.0, 38.0)
+        leg_floor_R(84.0, 6.0, 86.0, 138.0, 38.0)
+        arm_L(40.0, 64.0); fore_L(56.0, 4.0)
+        arm_R(40.0, 64.0); fore_R(56.0, 4.0)
 
     def anim_stretch(t: float) -> None:
         s = (1.0 - math.cos(t)) * 0.5

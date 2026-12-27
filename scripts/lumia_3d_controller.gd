@@ -704,12 +704,20 @@ func _update_look_at_target(dt: float) -> void:
 	if look_target == null:
 		return
 	var allow_look := not (current_action in ["sleep", "dizzy", "stretch", "climb"])
-	var desired_pos := Vector3(0.0, 1.42, 2.25)
+	var eye_y := 1.42
+	var head_2d_off := -148.0
+	if current_action in ["sit", "sleep"]:
+		eye_y = 0.72
+		head_2d_off = -82.0
+	elif current_action == "ledge_sit":
+		eye_y = 1.08
+		head_2d_off = -112.0
+	var desired_pos := Vector3(0.0, eye_y, 2.25)
 
 	if look_mode == "left":
-		desired_pos = Vector3(0.95, 1.42, 1.95)
+		desired_pos = Vector3(0.95, eye_y, 1.95)
 	elif look_mode == "right":
-		desired_pos = Vector3(-0.95, 1.42, 1.95)
+		desired_pos = Vector3(-0.95, eye_y, 1.95)
 	elif look_mode == "cursor" and DisplayServer.get_name() != "headless":
 		var mpos := get_viewport().get_mouse_position()
 		var p_node := get_parent()
@@ -717,12 +725,12 @@ func _update_look_at_target(dt: float) -> void:
 			var dw: DesktopWorldMonitor = p_node.get("desktop_world")
 			if dw != null and dw.has_live_cursor:
 				mpos = dw.cursor_pos
-		var head_2d := global_position + Vector2(0.0, -148.0 * user_scale)
+		var head_2d := global_position + Vector2(0.0, head_2d_off * user_scale)
 		var d2 := mpos - head_2d
 		if d2.length() < 680.0:
 			var nx := clampf(d2.x / 420.0, -1.0, 1.0)
 			var ny := clampf(-d2.y / 360.0, -0.75, 0.85)
-			desired_pos = Vector3(nx * 1.15, 1.42 + ny * 0.70, 2.10)
+			desired_pos = Vector3(nx * 1.15, eye_y + ny * 0.70, 2.10)
 
 	look_target.position = look_target.position.lerp(desired_pos, minf(1.0, dt * 8.0))
 
