@@ -80,6 +80,26 @@ func _setup_overlay_window() -> void:
 	DisplayServer.window_set_position(usable.position)
 	DisplayServer.window_set_size(usable.size)
 	_window_hwnd = DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE)
+	_apply_window_icon()
+
+
+## Nạp trực tiếp res://icon.png (256x256 RGBA8) đặt làm icon cửa sổ & thanh taskbar Windows 11
+func _apply_window_icon() -> void:
+	if _is_headless:
+		return
+	var tex := ResourceLoader.load("res://icon.png") as Texture2D
+	if tex == null:
+		return
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return
+	if img.is_compressed():
+		img.decompress()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	if img.get_width() > 256 or img.get_height() > 256:
+		img.resize(256, 256, Image.INTERPOLATE_LANCZOS)
+	DisplayServer.set_icon(img)
 
 
 func _bind_nodes() -> void:

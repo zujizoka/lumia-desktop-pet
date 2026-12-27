@@ -68,7 +68,12 @@ func _ready() -> void:
 	refresh_outfits()
 
 
-## Quét lại toàn bộ thư mục con hợp lệ (có ít nhất ảnh idle.png) trong res://assets/outfits/
+## Thư mục tùy chỉnh bên cạnh file .exe khi xuất bản độc lập (cho phép người dùng tự thêm outfit ngoài .pck)
+static func _get_external_outfits_root() -> String:
+	return OS.get_executable_path().get_base_dir().path_join("assets/outfits")
+
+
+## Quét lại toàn bộ thư mục con hợp lệ (có ít nhất ảnh idle.png) trong res://assets/outfits/ và thư mục ngoài cạnh .exe
 func refresh_outfits() -> PackedStringArray:
 	var found: Array[String] = []
 	var dir := DirAccess.open(OUTFITS_ROOT)
@@ -83,10 +88,25 @@ func refresh_outfits() -> PackedStringArray:
 		while entry != "":
 			if dir.current_is_dir() and not entry.begins_with("."):
 				var idle_path := "%s/%s/idle.png" % [OUTFITS_ROOT, entry]
-				if _file_exists(idle_path):
+				if _file_exists(idle_path) and not found.has(entry):
 					found.append(entry)
 			entry = dir.get_next()
 		dir.list_dir_end()
+
+	# Hỗ trợ quét thêm thư mục assets/outfits/ đặt cạnh file .exe sau khi build Release
+	var ext_root := _get_external_outfits_root()
+	if DirAccess.dir_exists_absolute(ext_root):
+		var ext_dir := DirAccess.open(ext_root)
+		if ext_dir != null:
+			ext_dir.list_dir_begin()
+			var e2 := ext_dir.get_next()
+			while e2 != "":
+				if ext_dir.current_is_dir() and not e2.begins_with("."):
+					var idle_ext := ext_root.path_join(e2).path_join("idle.png")
+					if FileAccess.file_exists(idle_ext) and not found.has(e2):
+						found.append(e2)
+				e2 = ext_dir.get_next()
+			ext_dir.list_dir_end()
 
 	# Sắp xếp ưu tiên "casual" đứng đầu, sau đó theo bảng chữ cái
 	found.sort_custom(func(a: String, b: String) -> bool:
@@ -280,20 +300,37 @@ func _preload_outfit(outfit_name: String) -> void:
 		get_pose_texture(pose, outfit_name)
 
 
+func _resolve_external_path(res_path: String) -> String:
+	if res_path.begins_with(OUTFITS_ROOT + "/"):
+		var rel := res_path.substr((OUTFITS_ROOT + "/").length())
+		var ext := _get_external_outfits_root().path_join(rel)
+		if FileAccess.file_exists(ext):
+			return ext
+	return ""
+
+
 func _file_exists(res_path: String) -> bool:
 	if ResourceLoader.exists(res_path):
+		return true
+	if _resolve_external_path(res_path) != "":
 		return true
 	var abs_path := ProjectSettings.globalize_path(res_path)
 	return FileAccess.file_exists(abs_path)
 
 
-## Ưu tiên ResourceLoader (khi đã import trong Godot).
-## Nếu là thư mục quần áo mới thêm vào lúc runtime chưa import, tự nạp trực tiếp qua Image.
+## Ưu tiên ResourceLoader (khi đã import trong Godot / nằm trong .pck).
+## Nếu là thư mục quần áo mới thêm vào lúc runtime chưa import (hoặc cạnh file .exe), tự nạp trực tiếp qua Image.
 func _load_texture(res_path: String) -> Texture2D:
 	if ResourceLoader.exists(res_path):
 		var loaded := ResourceLoader.load(res_path)
 		if loaded is Texture2D:
 			return loaded
+
+	var ext_path := _resolve_external_path(res_path)
+	if ext_path != "":
+		var img_ext := Image.load_from_file(ext_path)
+		if img_ext != null and not img_ext.is_empty():
+			return ImageTexture.create_from_image(img_ext)
 
 	var abs_path := ProjectSettings.globalize_path(res_path)
 	if FileAccess.file_exists(abs_path):

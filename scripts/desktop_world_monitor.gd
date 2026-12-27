@@ -69,8 +69,15 @@ func set_enabled(is_enabled: bool) -> void:
 		visible_desktop_icons.clear()
 
 
+static func _resolve_tool_path(rel_subpath: String) -> String:
+	var external := OS.get_executable_path().get_base_dir().path_join(rel_subpath)
+	if FileAccess.file_exists(external):
+		return external
+	return ProjectSettings.globalize_path("res://" + rel_subpath)
+
+
 func _start_daemon() -> void:
-	var exe_path := ProjectSettings.globalize_path("res://tools/desktop_sensor.exe")
+	var exe_path := _resolve_tool_path("tools/desktop_sensor.exe")
 	if not FileAccess.file_exists(exe_path):
 		push_warning("DesktopWorldMonitor: Không tìm thấy %s" % exe_path)
 		return

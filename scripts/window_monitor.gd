@@ -40,9 +40,16 @@ var _app_started_unix: float = 0.0
 var _last_seen_unix: float = 0.0
 
 
+static func _resolve_tool_path(rel_subpath: String) -> String:
+	var external := OS.get_executable_path().get_base_dir().path_join(rel_subpath)
+	if FileAccess.file_exists(external):
+		return external
+	return ProjectSettings.globalize_path("res://" + rel_subpath)
+
+
 func _ready() -> void:
 	_is_headless = (DisplayServer.get_name() == "headless")
-	_helper_exe_path = ProjectSettings.globalize_path("res://tools/active_window.exe")
+	_helper_exe_path = _resolve_tool_path("tools/active_window.exe")
 
 	_timer = Timer.new()
 	_timer.wait_time = POLL_INTERVAL_SEC
@@ -195,7 +202,7 @@ static func classify_window(proc_name: String, window_title: String) -> Dictiona
 	# Bỏ qua chính Lumia Desktop Pet và cửa sổ hệ thống Windows
 	if IGNORED_PROCESSES.has(p):
 		return { "ignored": true }
-	if tl.contains("lumia desktop pet") or (p.contains("godot") and tl == "lumia desktop pet"):
+	if p == "lumiadesktoppet" or tl.contains("lumia desktop pet") or (p.contains("godot") and tl == "lumia desktop pet"):
 		return { "ignored": true }
 	if p == "explorer" and (t == "" or tl == "program manager" or tl == "task switching"):
 		return { "ignored": true }

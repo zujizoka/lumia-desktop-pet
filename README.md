@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="icon.png" alt="Lumia Desktop Pet Icon" width="112"/>
+
 # ✨ Lumia Desktop Pet
 
 **Trợ lý thú cưng Anime 3D/2D chạy nổi trên Windows 11, điều khiển bằng AI cục bộ (LM Studio · Qwen3.5-9B)**
@@ -8,6 +10,7 @@
 
 <br/>
 
+[![Download v0.1](https://img.shields.io/badge/Download-v0.1%20Windows%2011-EC4899?style=for-the-badge&logo=github&logoColor=white)](https://github.com/zujizoka/lumia-desktop-pet/releases/latest)
 [![Godot Engine](https://img.shields.io/badge/Godot-4.7.2-478CBF?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D6?style=for-the-badge&logo=windows11&logoColor=white)](#)
 [![Local AI](https://img.shields.io/badge/Local%20AI-LM%20Studio%20%7C%20Qwen3.5--9B-8A2BE2?style=for-the-badge)](#)

@@ -46,21 +46,28 @@ var _piper_espeak_data: String = ""
 var _piper_model: String = ""
 
 
+static func _resolve_tool_path(rel_subpath: String) -> String:
+	var external := OS.get_executable_path().get_base_dir().path_join(rel_subpath)
+	if FileAccess.file_exists(external) or DirAccess.dir_exists_absolute(external):
+		return external
+	return ProjectSettings.globalize_path("res://" + rel_subpath)
+
+
 func _ready() -> void:
 	_is_headless = (DisplayServer.get_name() == "headless")
-	_whisper_exe = ProjectSettings.globalize_path("res://tools/whisper/Release/whisper-cli.exe")
-	_whisper_model = ProjectSettings.globalize_path("res://tools/whisper/ggml-small-q5_1.bin")
-	_piper_exe = ProjectSettings.globalize_path("res://tools/piper/piper/piper.exe")
-	_piper_espeak_data = ProjectSettings.globalize_path("res://tools/piper/piper/espeak-ng-data")
+	_whisper_exe = _resolve_tool_path("tools/whisper/Release/whisper-cli.exe")
+	_whisper_model = _resolve_tool_path("tools/whisper/ggml-small-q5_1.bin")
+	_piper_exe = _resolve_tool_path("tools/piper/piper/piper.exe")
+	_piper_espeak_data = _resolve_tool_path("tools/piper/piper/espeak-ng-data")
 	if not FileAccess.file_exists(_piper_exe):
-		_piper_exe = ProjectSettings.globalize_path("res://tools/piper/piper.exe")
-		_piper_espeak_data = ProjectSettings.globalize_path("res://tools/piper/espeak-ng-data")
+		_piper_exe = _resolve_tool_path("tools/piper/piper.exe")
+		_piper_espeak_data = _resolve_tool_path("tools/piper/espeak-ng-data")
 	# Ưu tiên giọng riêng đã fine-tune cho Lumia (vi_VN-lumia-medium.onnx), nếu chưa có thì dùng giọng nền vais1000
-	var custom_voice := ProjectSettings.globalize_path("res://tools/piper/vi_VN-lumia-medium.onnx")
+	var custom_voice := _resolve_tool_path("tools/piper/vi_VN-lumia-medium.onnx")
 	if FileAccess.file_exists(custom_voice):
 		_piper_model = custom_voice
 	else:
-		_piper_model = ProjectSettings.globalize_path("res://tools/piper/vi_VN-vais1000-medium.onnx")
+		_piper_model = _resolve_tool_path("tools/piper/vi_VN-vais1000-medium.onnx")
 
 	_max_record_timer = Timer.new()
 	_max_record_timer.one_shot = true

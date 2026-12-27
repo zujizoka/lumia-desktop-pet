@@ -24,9 +24,16 @@ var pending_image_label: String = ""
 var pending_image_size: Vector2i = Vector2i.ZERO
 
 
+static func _resolve_tool_path(rel_subpath: String) -> String:
+	var external := OS.get_executable_path().get_base_dir().path_join(rel_subpath)
+	if FileAccess.file_exists(external):
+		return external
+	return ProjectSettings.globalize_path("res://" + rel_subpath)
+
+
 func _ready() -> void:
 	_is_headless = (DisplayServer.get_name() == "headless")
-	_capture_exe_path = ProjectSettings.globalize_path("res://tools/screen_capture.exe")
+	_capture_exe_path = _resolve_tool_path("tools/screen_capture.exe")
 
 
 func _exit_tree() -> void:
