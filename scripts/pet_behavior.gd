@@ -103,6 +103,7 @@ var _last_drag_x: float = 0.0
 var _last_drag_dir: float = 0.0
 var _drag_shake_energy: float = 0.0
 var _hop_offset_y: float = 0.0
+var _ledge_seat_offset_y: float = 0.0
 var _hop_tween: Tween
 
 # Đếm chuỗi xoa đầu nhanh -> 3 lần liên tiếp làm Lumia ngại đỏ mặt (`shy`)!
@@ -366,9 +367,20 @@ func _process(delta: float) -> void:
 		State.FALL:
 			_process_fall(dt)
 
-	animator.set_offset_y(_hop_offset_y)
+	# Khi ngồi vắt vẻo trên mép cửa sổ / icon Desktop, hạ hông & hai tay tỳ sát đúng mép trên cửa sổ để hai chân thõng tự nhiên!
+	var is_seated_on_ledge := (current_state == State.LEDGE_SIT) or (current_state == State.INSPECT_ICON and _icon_phase == 1)
+	var target_seat_y := 0.0
+	if is_seated_on_ledge:
+		var is_3d_seat := use_3d_mode and lumia_3d != null and lumia_3d.is_model_ready
+		target_seat_y = 80.0 if is_3d_seat else 26.0
+	_ledge_seat_offset_y = lerpf(_ledge_seat_offset_y, target_seat_y, minf(1.0, dt * 16.0))
+	if absf(_ledge_seat_offset_y - target_seat_y) < 0.25:
+		_ledge_seat_offset_y = target_seat_y
+
+	var total_offset_y := _hop_offset_y + _ledge_seat_offset_y
+	animator.set_offset_y(total_offset_y)
 	if use_3d_mode and lumia_3d != null and lumia_3d.is_model_ready:
-		lumia_3d.set_offset_y(_hop_offset_y)
+		lumia_3d.set_offset_y(total_offset_y)
 		var v2 := Vector2(_vel_x, _fall_velocity if current_state == State.FALL else 0.0)
 		if current_state == State.DRAG:
 			v2 = Vector2((position.x - _last_drag_x) / maxf(dt, 0.001), 0.0)
@@ -538,6 +550,8 @@ func _land_on_surface(surface: Dictionary) -> void:
 		set_state(State.DIZZY, 0.12)
 	else:
 		_action_timer = randf_range(12.0, 22.0)
+		var is_3d_land := use_3d_mode and lumia_3d != null and lumia_3d.is_model_ready
+		_ledge_seat_offset_y = 80.0 if is_3d_land else 26.0
 		set_state(State.LEDGE_SIT, 0.16)
 		if anchored_title != "":
 			var short_t := anchored_title.substr(0, 26)
@@ -1061,6 +1075,7 @@ func start_drag(mouse_pos: Vector2) -> void:
 	current_emotion = "surprised"
 	_emotion_timer = 0.0
 	_hop_offset_y = 0.0
+	_ledge_seat_offset_y = 0.0
 	_fall_velocity = 0.0
 	_vel_x = 0.0
 	_drag_offset = position - mouse_pos
@@ -1292,6 +1307,7 @@ func _is_late_night() -> bool:
 ## Vùng bao chuột & vùng hiển thị Win32 SetWindowRgn (đủ rộng để không bao giờ cắt đỉnh đầu/ahoge hay tay vẫy!)
 func get_hit_rect() -> Rect2:
 	var s := pet_scale
+	var seat_px := _ledge_seat_offset_y * s
 	if use_3d_mode and lumia_3d != null and lumia_3d.is_model_ready:
 		if current_state == State.HUG_CURSOR:
 			# Khung bất đối xứng ôm trọn 100% thân/tóc/khăn/tay 3D nhưng vẫn chừa sạch đầu mũi tên chuột (cpos.x) cách >= 2px!
@@ -1306,7 +1322,7 @@ func get_hit_rect() -> Rect2:
 			h3d = 205.0 * s
 		elif current_state == State.SLEEP:
 			h3d = 195.0 * s
-		return Rect2(position.x - w3d * 0.5, position.y - h3d, w3d, h3d)
+		return Rect2(position.x - w3d * 0.5, position.y + seat_px - h3d, w3d, h3d)
 
 	if current_state == State.HUG_CURSOR:
 		var hw2 := 45.0 * s
@@ -1318,26 +1334,27 @@ func get_hit_rect() -> Rect2:
 		h = 136.0 * s
 	elif current_state == State.SLEEP:
 		h = 122.0 * s
-	return Rect2(position.x - w * 0.5, position.y - h, w, h)
+	return Rect2(position.x - w * 0.5, position.y + seat_px - h, w, h)
 
 
 ## Tọa độ đỉnh đầu để đặt bong bóng thoại bám ngay phía trên ahoge của Lumia (không đè lên tóc!)
 func get_head_anchor() -> Vector2:
 	var s := pet_scale
+	var seat_px := _ledge_seat_offset_y * s
 	if use_3d_mode and lumia_3d != null and lumia_3d.is_model_ready:
 		var h3d := 214.0 * s
 		if current_state == State.SIT or current_state == State.LEDGE_SIT:
 			h3d = 186.0 * s
 		elif current_state == State.SLEEP:
 			h3d = 172.0 * s
-		return Vector2(position.x, position.y - h3d)
+		return Vector2(position.x, position.y + seat_px - h3d)
 
 	var h := 168.0 * s
 	if current_state == State.SIT or current_state == State.LEDGE_SIT:
 		h = 142.0 * s
 	elif current_state == State.SLEEP:
 		h = 126.0 * s
-	return Vector2(position.x, position.y - h)
+	return Vector2(position.x, position.y + seat_px - h)
 
 
 func _play_hop() -> void:

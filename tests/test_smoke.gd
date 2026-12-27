@@ -488,6 +488,7 @@ func _initialize() -> void:
 		if pet.current_state == PetBehavior.State.LEDGE_SIT:
 			break
 	_assert(pet.current_state == PetBehavior.State.LEDGE_SIT and pet.anchored_kind == "window" and pet.anchored_hwnd == 1001 and absf(pet.position.y - 240.0) < 2.0, "Thả rơi từ trên cao đáp gọn lên mép cửa sổ VS Code (y=%.1f)" % pet.position.y)
+	_assert(pet._ledge_seat_offset_y >= 75.0, "Khi ngồi vắt vẻo trên cửa sổ (LEDGE_SIT), hông & hai tay hạ sát mép trên cửa sổ (offset=%.0fpx, không bay lơ lửng)" % pet._ledge_seat_offset_y)
 
 	# Kéo cửa sổ 1001 dịch sang phải +120px và xuống +40px -> Lumia phải ngồi bám trượt theo!
 	var x_before_ride := pet.position.x
